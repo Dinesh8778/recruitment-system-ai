@@ -246,6 +246,18 @@ class ApplicantsController {
             },
           },
           questions: true,
+          auditLogs: {
+            include: {
+              hr: {
+                select: {
+                  name: true,
+                },
+              },
+            },
+            orderBy: {
+              createdAt: 'desc',
+            },
+          },
         },
       });
 
