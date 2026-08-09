@@ -29,13 +29,7 @@ const config = {
   redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
   n8nWebhookUrl: process.env.N8N_WEBHOOK_URL,
   n8nApiUrl: process.env.N8N_API_URL,
-  n8nApiKey: process.env.N8N_API_KEY,
-  emailHost: process.env.EMAIL_HOST || 'smtp.gmail.com',
-  emailPort: parseInt(process.env.EMAIL_PORT, 10) || 587,
-  emailUser: process.env.EMAIL_USER || '',
-  emailPass: process.env.EMAIL_PASS || '',
-  emailFrom: process.env.EMAIL_FROM || '"TalentAI Recruitment" <noreply@talentai.com>',
-  companyName: process.env.COMPANY_NAME || 'TalentAI'
+  n8nApiKey: process.env.N8N_API_KEY
 };
 
 module.exports = config;
