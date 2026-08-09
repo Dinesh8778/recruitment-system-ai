@@ -42,7 +42,7 @@ class N8NService {
   }
 
   // Trigger when applicant status changes
-  async triggerStatusChangeWorkflow(applicantId, oldStatus, newStatus, hrId) {
+  async triggerStatusChangeWorkflow(applicantId, oldStatus, newStatus, hrId, candidateData = {}) {
     try {
       if (!this.webhookUrl) {
         logger.warn('N8N webhook URL not configured. Skipping trigger.');
@@ -55,6 +55,10 @@ class N8NService {
         oldStatus,
         newStatus,
         hrId,
+        // Candidate context so N8N can address emails without an extra API call
+        candidateName: candidateData.name || '',
+        candidateEmail: candidateData.email || '',
+        jobTitle: candidateData.jobTitle || '',
         timestamp: new Date().toISOString()
       };
 

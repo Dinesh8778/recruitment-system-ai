@@ -299,6 +299,7 @@ class ApplicantsController {
 
       const applicant = await prisma.applicant.findUnique({
         where: { id },
+        include: { job: { select: { title: true } } },
       });
 
       if (!applicant) {
@@ -325,12 +326,17 @@ class ApplicantsController {
         },
       });
 
-      // Fire status transition in n8n (don't await)
+      // Fire status transition in n8n (don't await) — includes full candidate context for email addressing
       n8nService.triggerStatusChangeWorkflow(
         id,
         applicant.status,
         status,
-        req.hr.id
+        req.hr.id,
+        {
+          name: applicant.name,
+          email: applicant.email,
+          jobTitle: applicant.job?.title || '',
+        }
       ).catch((err) => {
         logger.error(`Error triggering N8N status change for applicant ${id}:`, err);
       });
