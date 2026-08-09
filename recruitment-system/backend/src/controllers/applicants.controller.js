@@ -4,6 +4,7 @@ const { extractText, cleanText } = require('../services/resumeParser.service');
 const { saveResume } = require('../services/storage.service');
 const { detectDuplicate } = require('../services/duplicate.service');
 const queueService = require('../services/queue.service');
+const n8nService = require('../services/n8n.service');
 const logger = require('../utils/logger');
 
 /**
@@ -122,6 +123,16 @@ class ApplicantsController {
       // Step 9: Immediate response (fire and forget the Bull job)
       queueService.addResumeAnalysisJob(applicant.id).catch((err) => {
         logger.error(`Error starting candidate AI pipeline for applicant ${applicant.id}:`, err);
+      });
+
+      // Fire off n8n workflow (don't await)
+      n8nService.triggerApplicationWorkflow({
+        id: applicant.id,
+        name: applicant.name,
+        email: applicant.email,
+        jobId: jobId
+      }).catch((err) => {
+        logger.error(`Error triggering N8N application workflow for applicant ${applicant.id}:`, err);
       });
 
       return res.status(201).json({
@@ -312,6 +323,16 @@ class ApplicantsController {
           hrId: req.hr.id,
           applicantId: id,
         },
+      });
+
+      // Fire status transition in n8n (don't await)
+      n8nService.triggerStatusChangeWorkflow(
+        id,
+        applicant.status,
+        status,
+        req.hr.id
+      ).catch((err) => {
+        logger.error(`Error triggering N8N status change for applicant ${id}:`, err);
       });
 
       return res.status(200).json({

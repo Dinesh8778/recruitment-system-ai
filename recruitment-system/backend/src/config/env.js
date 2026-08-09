@@ -26,7 +26,10 @@ const config = {
   frontendUrl: process.env.FRONTEND_URL,
   nodeEnv: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT, 10) || 5000,
-  redisUrl: process.env.REDIS_URL || 'redis://localhost:6379'
+  redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
+  n8nWebhookUrl: process.env.N8N_WEBHOOK_URL,
+  n8nApiUrl: process.env.N8N_API_URL,
+  n8nApiKey: process.env.N8N_API_KEY
 };
 
 module.exports = config;

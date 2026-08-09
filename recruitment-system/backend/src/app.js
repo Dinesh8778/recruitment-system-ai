@@ -19,8 +19,11 @@ app.use(helmet());
 // Configure CORS to only allow requests from FRONTEND_URL
 const corsOptions = {
   origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps or curl requests) if in development
-    if (!origin && config.nodeEnv === 'development') {
+    // Allow check-ins from any origin in local development
+    if (config.nodeEnv === 'development') {
+      return callback(null, true);
+    }
+    if (!origin) {
       return callback(null, true);
     }
     if (origin === config.frontendUrl) {

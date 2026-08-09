@@ -1,6 +1,7 @@
 const resumeQueue = require('./resumeQueue');
 const prisma = require('../config/db');
 const aiService = require('../services/ai.service');
+const n8nService = require('../services/n8n.service');
 const logger = require('../utils/logger');
 
 /**
@@ -104,6 +105,14 @@ const startProcessor = () => {
 
     // Step 9: Log success metrics
     logger.info(`AI parsing successfully finalized for Applicant: ${applicantId} [Score: ${analysisResult.score}]`);
+
+    // Trigger N8N AI analysis completion webhook (don't await)
+    n8nService.triggerAICompleteWorkflow(applicant.id, {
+      score: analysisResult.score,
+      recommendation: analysisResult.recommendation,
+    }).catch((err) => {
+      logger.error(`Error triggering N8N AI Complete for applicant ${applicant.id}:`, err);
+    });
   });
 
   // Handle errors that exhaust retry configurations
