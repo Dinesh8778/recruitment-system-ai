@@ -1,0 +1,371 @@
+const { v4: uuidv4 } = require('uuid');
+const prisma = require('../config/db');
+const { extractText, cleanText } = require('../services/resumeParser.service');
+const { saveResume } = require('../services/storage.service');
+const { detectDuplicate } = require('../services/duplicate.service');
+const queueService = require('../services/queue.service');
+const logger = require('../utils/logger');
+
+/**
+ * Controller handling applicant submission logic and recruiter actions.
+ */
+class ApplicantsController {
+  /**
+   * Public endpoint to submit a job application.
+   * Handles check validations, duplicate tracking, file uploads, text parser pipeline, and db inserts.
+   */
+  async apply(req, res, next) {
+    try {
+      const { jobId } = req.params;
+      const { name, email } = req.body;
+
+      // Step 1: Validate job exists and is ACTIVE
+      const job = await prisma.job.findUnique({
+        where: { id: jobId },
+      });
+
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: 'Job not found',
+          code: 'NOT_FOUND',
+        });
+      }
+
+      if (job.status !== 'ACTIVE') {
+        return res.status(400).json({
+          success: false,
+          error: 'This job is no longer accepting applications',
+          code: 'JOB_NOT_ACTIVE',
+        });
+      }
+
+      // Step 2: Validate applicant input formats
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!name || !name.trim()) {
+        return res.status(400).json({
+          success: false,
+          error: 'Name is required',
+          code: 'BAD_REQUEST',
+        });
+      }
+      if (!email || !emailRegex.test(email)) {
+        return res.status(400).json({
+          success: false,
+          error: 'A valid email address is required',
+          code: 'BAD_REQUEST',
+        });
+      }
+
+      // Step 3: Check file was uploaded
+      if (!req.file) {
+        return res.status(400).json({
+          success: false,
+          error: 'No resume file uploaded. Please upload a resume.',
+          code: 'MISSING_FILE',
+        });
+      }
+
+      // Step 4: Check for duplicate candidacy
+      const { isDuplicate } = await detectDuplicate(email, jobId);
+      if (isDuplicate) {
+        return res.status(409).json({
+          success: false,
+          error: 'You have already applied for this position',
+          code: 'DUPLICATE_APPLICATION',
+        });
+      }
+
+      // Step 5: Read and parse resume file
+      let rawText = '';
+      try {
+        rawText = await extractText(req.file.buffer, req.file.mimetype);
+      } catch (err) {
+        return res.status(422).json({
+          success: false,
+          error: 'Could not read resume. Please upload a different file.',
+          code: 'TEXT_EXTRACTION_FAILED',
+        });
+      }
+
+      // Step 6: Sanitize the parsed output
+      const cleanedText = cleanText(rawText);
+
+      // Pre-generate UUID for matching local storage path and database ID
+      const applicantId = uuidv4();
+
+      // Step 7: Write file to disk storage
+      const relativeFilePath = await saveResume(req.file.buffer, req.file.originalname, applicantId);
+
+      // Step 8: Save candidate record to database
+      const applicant = await prisma.applicant.create({
+        data: {
+          id: applicantId,
+          name: name.trim(),
+          email: email.toLowerCase().trim(),
+          resumeFile: relativeFilePath,
+          resumeText: cleanedText,
+          jobId,
+          status: 'APPLIED',
+        },
+      });
+
+      // Write applicant submission audit log
+      await prisma.auditLog.create({
+        data: {
+          action: 'APPLICANT_APPLIED',
+          applicantId: applicant.id,
+          newValue: `Applicant ${name} applied for job ${jobId}.`,
+        },
+      });
+
+      // Step 9: Immediate response (fire and forget the Bull job)
+      queueService.addResumeAnalysisJob(applicant.id).catch((err) => {
+        logger.error(`Error starting candidate AI pipeline for applicant ${applicant.id}:`, err);
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: 'Application received. AI is analyzing your resume. Results will be available shortly.',
+        applicantId: applicant.id,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Protected endpoint retrieving paginated, filtered candidate lists for a job.
+   */
+  async getApplicants(req, res, next) {
+    try {
+      const { jobId } = req.params;
+      const { status, minScore, search, page = 1, limit = 20 } = req.query;
+
+      const pageNumber = parseInt(page, 10);
+      const limitNumber = parseInt(limit, 10);
+      const skip = (pageNumber - 1) * limitNumber;
+
+      // Enforce job exists check
+      const job = await prisma.job.findUnique({
+        where: { id: jobId },
+      });
+
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: 'Job not found',
+          code: 'NOT_FOUND',
+        });
+      }
+
+      const queryConditions = { jobId };
+
+      if (status) {
+        queryConditions.status = status;
+      }
+
+      if (minScore) {
+        queryConditions.aiScore = {
+          gte: parseInt(minScore, 10),
+        };
+      }
+
+      if (search) {
+        queryConditions.OR = [
+          { name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+        ];
+      }
+
+      const total = await prisma.applicant.count({
+        where: queryConditions,
+      });
+
+      const applicants = await prisma.applicant.findMany({
+        where: queryConditions,
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          status: true,
+          aiScore: true,
+          aiRecommendation: true,
+          questionsGenerated: true,
+          createdAt: true,
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+        skip,
+        take: limitNumber,
+      });
+
+      return res.status(200).json({
+        success: true,
+        page: pageNumber,
+        limit: limitNumber,
+        total,
+        data: applicants,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Protected endpoint fetching detailed profile and related data of a single applicant.
+   */
+  async getApplicantDetail(req, res, next) {
+    try {
+      const { id } = req.params;
+
+      const applicant = await prisma.applicant.findUnique({
+        where: { id },
+        include: {
+          job: {
+            select: {
+              id: true,
+              title: true,
+              description: true,
+            },
+          },
+          analysis: true,
+          notes: {
+            include: {
+              hr: {
+                select: {
+                  id: true,
+                  name: true,
+                  email: true,
+                },
+              },
+            },
+            orderBy: {
+              createdAt: 'desc',
+            },
+          },
+          questions: true,
+        },
+      });
+
+      if (!applicant) {
+        return res.status(404).json({
+          success: false,
+          error: 'Applicant not found',
+          code: 'NOT_FOUND',
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        data: applicant,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Protected endpoint mapping candidate status updates.
+   */
+  async updateStatus(req, res, next) {
+    try {
+      const { id } = req.params;
+      const { status } = req.body;
+
+      const applicant = await prisma.applicant.findUnique({
+        where: { id },
+      });
+
+      if (!applicant) {
+        return res.status(404).json({
+          success: false,
+          error: 'Applicant not found',
+          code: 'NOT_FOUND',
+        });
+      }
+
+      const updatedApplicant = await prisma.applicant.update({
+        where: { id },
+        data: { status },
+      });
+
+      // Audit status transition
+      await prisma.auditLog.create({
+        data: {
+          action: 'STATUS_CHANGE',
+          oldValue: applicant.status,
+          newValue: status,
+          hrId: req.hr.id,
+          applicantId: id,
+        },
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: `Applicant status updated to ${status}.`,
+        data: updatedApplicant,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Protected endpoint logging a verification note for a candidate.
+   */
+  async addNote(req, res, next) {
+    try {
+      const { id } = req.params;
+      const { content } = req.body;
+
+      if (!content || content.trim().length < 5) {
+        return res.status(400).json({
+          success: false,
+          error: 'Note content must be at least 5 characters long.',
+          code: 'BAD_REQUEST',
+        });
+      }
+
+      const applicant = await prisma.applicant.findUnique({
+        where: { id },
+      });
+
+      if (!applicant) {
+        return res.status(404).json({
+          success: false,
+          error: 'Applicant not found',
+          code: 'NOT_FOUND',
+        });
+      }
+
+      const savedNote = await prisma.note.create({
+        data: {
+          content: content.trim(),
+          applicantId: id,
+          hrId: req.hr.id,
+        },
+        include: {
+          hr: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+          },
+        },
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: 'Note added successfully.',
+        data: savedNote,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+
+module.exports = new ApplicantsController();

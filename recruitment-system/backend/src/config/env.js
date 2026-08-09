@@ -1,0 +1,32 @@
+const path = require('path');
+const dotenv = require('dotenv');
+
+// Load environment variables from the root .env relative to this directory
+dotenv.config({ path: path.join(__dirname, '../../.env') });
+
+const requiredEnvVars = [
+  'DATABASE_URL',
+  'JWT_SECRET',
+  'GROQ_API_KEY',
+  'FRONTEND_URL'
+];
+
+const missingEnvVars = requiredEnvVars.filter((varName) => !process.env[varName]);
+
+if (missingEnvVars.length > 0) {
+  throw new Error(
+    `FATAL CONFIGURATION ERROR: Missing required environment variable(s): ${missingEnvVars.join(', ')}. App startup aborted.`
+  );
+}
+
+const config = {
+  dbUrl: process.env.DATABASE_URL,
+  jwtSecret: process.env.JWT_SECRET,
+  groqApiKey: process.env.GROQ_API_KEY,
+  frontendUrl: process.env.FRONTEND_URL,
+  nodeEnv: process.env.NODE_ENV || 'development',
+  port: parseInt(process.env.PORT, 10) || 5000,
+  redisUrl: process.env.REDIS_URL || 'redis://localhost:6379'
+};
+
+module.exports = config;

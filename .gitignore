@@ -1,0 +1,24 @@
+# Dependency directories
+**/node_modules/
+node_modules/
+
+# Local environment secret variables
+.env
+**/.env
+
+# Local logs and output files
+**/logs/
+logs/
+*.log
+
+# Candidate uploaded files
+**/uploads/
+uploads/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Temporary directories
+tmp/
+temp/

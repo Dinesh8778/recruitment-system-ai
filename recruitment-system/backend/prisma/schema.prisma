@@ -1,0 +1,120 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model HR {
+  id        String     @id @default(uuid())
+  name      String
+  email     String     @unique
+  password  String
+  role      Role       @default(HR)
+  createdAt DateTime   @default(now())
+  jobs      Job[]
+  auditLogs AuditLog[]
+  notes     Note[]
+}
+
+model Job {
+  id             String          @id @default(uuid())
+  title          String
+  description    String
+  requiredSkills String[]
+  minExperience  Int
+  location       String
+  status         JobStatus       @default(ACTIVE)
+  createdAt      DateTime        @default(now())
+  hr             HR              @relation(fields: [hrId], references: [id])
+  hrId           String
+  applicants     Applicant[]
+}
+
+model Applicant {
+  id                 String              @id @default(uuid())
+  name               String
+  email              String
+  resumeFile         String
+  resumeText         String?
+  status             ApplicantStatus     @default(APPLIED)
+  aiScore            Int?
+  matchedSkills      String[]
+  missingSkills      String[]
+  aiRecommendation   String?
+  aiSummary          String?
+  questionsGenerated Boolean             @default(false)
+  createdAt          DateTime            @default(now())
+  job                Job                 @relation(fields: [jobId], references: [id])
+  jobId              String
+  analysis           AIAnalysis?
+  questions          InterviewQuestion[]
+  notes              Note[]
+  auditLogs          AuditLog[]
+}
+
+model AIAnalysis {
+  id              String    @id @default(uuid())
+  score           Int
+  matchedSkills   String[]
+  missingSkills   String[]
+  recommendation  String
+  summary         String
+  rawResponse     String
+  processedAt     DateTime  @default(now())
+  applicant       Applicant @relation(fields: [applicantId], references: [id])
+  applicantId     String    @unique
+}
+
+model InterviewQuestion {
+  id          String    @id @default(uuid())
+  category    String
+  question    String
+  intent      String
+  createdAt   DateTime  @default(now())
+  applicant   Applicant @relation(fields: [applicantId], references: [id])
+  applicantId String
+}
+
+model Note {
+  id          String    @id @default(uuid())
+  content     String
+  createdAt   DateTime  @default(now())
+  applicant   Applicant @relation(fields: [applicantId], references: [id])
+  applicantId String
+  hr          HR        @relation(fields: [hrId], references: [id])
+  hrId        String
+}
+
+model AuditLog {
+  id          String     @id @default(uuid())
+  action      String
+  oldValue    String?
+  newValue    String?
+  createdAt   DateTime   @default(now())
+  hr          HR?        @relation(fields: [hrId], references: [id])
+  hrId        String?
+  applicant   Applicant? @relation(fields: [applicantId], references: [id])
+  applicantId String?
+}
+
+enum Role {
+  ADMIN
+  HR
+}
+
+enum JobStatus {
+  ACTIVE
+  CLOSED
+  DRAFT
+}
+
+enum ApplicantStatus {
+  APPLIED
+  UNDER_REVIEW
+  SHORTLISTED
+  REJECTED
+  HIRED
+}
