@@ -10,6 +10,7 @@ import Jobs from './pages/Jobs';
 import CreateJob from './pages/CreateJob';
 import JobDetail from './pages/JobDetail';
 import ApplicantProfile from './pages/ApplicantProfile';
+import TrackApplication from './pages/TrackApplication';
 
 function App() {
   return (
@@ -21,6 +22,9 @@ function App() {
             <Routes>
               {/* Public Authentications Route */}
               <Route path="/login" element={<Login />} />
+
+              {/* Public Application Tracking Portal */}
+              <Route path="/track/:applicantId" element={<TrackApplication />} />
 
               {/* Protected HR Recruiter Workspace Routes */}
               <Route

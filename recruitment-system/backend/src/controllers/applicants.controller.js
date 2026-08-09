@@ -5,6 +5,7 @@ const { saveResume } = require('../services/storage.service');
 const { detectDuplicate } = require('../services/duplicate.service');
 const queueService = require('../services/queue.service');
 const n8nService = require('../services/n8n.service');
+const emailService = require('../services/email.service');
 const logger = require('../utils/logger');
 
 /**
@@ -134,6 +135,14 @@ class ApplicantsController {
       }).catch((err) => {
         logger.error(`Error triggering N8N application workflow for applicant ${applicant.id}:`, err);
       });
+
+      // Fire off acknowledgment email (don't await)
+      emailService.sendAcknowledgment(
+        applicant.name,
+        applicant.email,
+        job.title,
+        applicant.id
+      );
 
       return res.status(201).json({
         success: true,
@@ -299,6 +308,7 @@ class ApplicantsController {
 
       const applicant = await prisma.applicant.findUnique({
         where: { id },
+        include: { job: true },
       });
 
       if (!applicant) {
@@ -334,6 +344,21 @@ class ApplicantsController {
       ).catch((err) => {
         logger.error(`Error triggering N8N status change for applicant ${id}:`, err);
       });
+
+      // Fire status transition emails (don't await)
+      if (status === 'SHORTLISTED') {
+        emailService.sendShortlistNotification(
+          applicant.name,
+          applicant.email,
+          applicant.job.title
+        );
+      } else if (status === 'REJECTED') {
+        emailService.sendRejectionEmail(
+          applicant.name,
+          applicant.email,
+          applicant.job.title
+        );
+      }
 
       return res.status(200).json({
         success: true,
@@ -394,6 +419,48 @@ class ApplicantsController {
         success: true,
         message: 'Note added successfully.',
         data: savedNote,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Public endpoint to track applicant progress details.
+   * Returns metadata only.
+   */
+  async trackApplicant(req, res, next) {
+    try {
+      const { applicantId } = req.params;
+
+      const applicant = await prisma.applicant.findUnique({
+        where: { id: applicantId },
+        include: {
+          job: {
+            select: {
+              title: true,
+            },
+          },
+        },
+      });
+
+      if (!applicant) {
+        return res.status(404).json({
+          success: false,
+          error: 'Applicant not found',
+          code: 'NOT_FOUND',
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          candidateName: applicant.name,
+          jobTitle: applicant.job.title,
+          status: applicant.status,
+          appliedAt: applicant.createdAt,
+          questionsGenerated: applicant.questionsGenerated,
+        },
       });
     } catch (error) {
       next(error);
