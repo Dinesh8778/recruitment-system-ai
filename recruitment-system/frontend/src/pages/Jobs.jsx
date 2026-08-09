@@ -83,7 +83,13 @@ const Jobs = () => {
           <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-emerald-500"></div>
           <span className="text-sm text-slate-450">Loading job postings...</span>
         </div>
-      ) : jobs.length === 0 ? (
+      ) : (() => {
+        const filteredJobs = jobs.filter((job) => {
+          if (statusFilter === 'All') return true;
+          return job.status === statusFilter.toUpperCase();
+        });
+
+        return filteredJobs.length === 0 ? (
         <div className="bg-slate-900/40 border border-slate-800 rounded-xl p-12 text-center shadow-lg">
           <svg
             className="w-12 h-12 text-slate-600 mx-auto mb-4"
@@ -106,7 +112,7 @@ const Jobs = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {jobs.map((job) => {
+          {filteredJobs.map((job) => {
             const appCount = job._count?.applicants || 0;
             return (
               <div
@@ -177,7 +183,8 @@ const Jobs = () => {
             );
           })}
         </div>
-      )}
+      );
+      })()}
     </div>
   );
 };
