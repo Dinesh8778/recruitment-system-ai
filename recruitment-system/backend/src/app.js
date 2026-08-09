@@ -10,6 +10,8 @@ const authRoutes = require('./routes/auth.routes');
 const jobsRoutes = require('./routes/jobs.routes');
 const applicantsRoutes = require('./routes/applicants.routes');
 const hrRoutes = require('./routes/hr.routes');
+const analyticsRoutes = require('./routes/analytics.routes');
+const candidateRoutes = require('./routes/candidate.routes');
 
 const app = express();
 
@@ -46,6 +48,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/jobs', jobsRoutes);
 app.use('/api/hr', hrRoutes);
 app.use('/api', applicantsRoutes);
+app.use('/api', analyticsRoutes);
+app.use('/api', candidateRoutes);
 
 // Base application status endpoint
 app.get('/health', (req, res) => {

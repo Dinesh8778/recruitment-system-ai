@@ -1,5 +1,5 @@
 datasource db {
-  provider = "postgresql"
+  provider = "mongodb"
   url      = env("DATABASE_URL")
 }
 
@@ -8,7 +8,7 @@ generator client {
 }
 
 model HR {
-  id        String     @id @default(uuid())
+  id        String     @id @default(auto()) @map("_id") @db.ObjectId
   name      String
   email     String     @unique
   password  String
@@ -19,8 +19,21 @@ model HR {
   notes     Note[]
 }
 
+model Candidate {
+  id           String      @id @default(auto()) @map("_id") @db.ObjectId
+  name         String
+  email        String      @unique
+  password     String
+  resumeFile   String?
+  resumeText   String?
+  skills       String[]
+  createdAt    DateTime    @default(now())
+  applications Applicant[]
+  auditLogs    AuditLog[]
+}
+
 model Job {
-  id             String          @id @default(uuid())
+  id             String          @id @default(auto()) @map("_id") @db.ObjectId
   title          String
   description    String
   requiredSkills String[]
@@ -29,12 +42,12 @@ model Job {
   status         JobStatus       @default(ACTIVE)
   createdAt      DateTime        @default(now())
   hr             HR              @relation(fields: [hrId], references: [id])
-  hrId           String
+  hrId           String          @db.ObjectId
   applicants     Applicant[]
 }
 
 model Applicant {
-  id                 String              @id @default(uuid())
+  id                 String              @id @default(auto()) @map("_id") @db.ObjectId
   name               String
   email              String
   resumeFile         String
@@ -48,7 +61,9 @@ model Applicant {
   questionsGenerated Boolean             @default(false)
   createdAt          DateTime            @default(now())
   job                Job                 @relation(fields: [jobId], references: [id])
-  jobId              String
+  jobId              String              @db.ObjectId
+  candidate          Candidate?          @relation(fields: [candidateId], references: [id])
+  candidateId        String?             @db.ObjectId
   analysis           AIAnalysis?
   questions          InterviewQuestion[]
   notes              Note[]
@@ -56,48 +71,51 @@ model Applicant {
 }
 
 model AIAnalysis {
-  id              String    @id @default(uuid())
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
   score           Int
   matchedSkills   String[]
   missingSkills   String[]
   recommendation  String
   summary         String
   rawResponse     String
+  experienceYears Int?
   processedAt     DateTime  @default(now())
   applicant       Applicant @relation(fields: [applicantId], references: [id])
-  applicantId     String    @unique
+  applicantId     String    @unique @db.ObjectId
 }
 
 model InterviewQuestion {
-  id          String    @id @default(uuid())
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
   category    String
   question    String
   intent      String
   createdAt   DateTime  @default(now())
   applicant   Applicant @relation(fields: [applicantId], references: [id])
-  applicantId String
+  applicantId String    @db.ObjectId
 }
 
 model Note {
-  id          String    @id @default(uuid())
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
   content     String
   createdAt   DateTime  @default(now())
   applicant   Applicant @relation(fields: [applicantId], references: [id])
-  applicantId String
+  applicantId String    @db.ObjectId
   hr          HR        @relation(fields: [hrId], references: [id])
-  hrId        String
+  hrId        String    @db.ObjectId
 }
 
 model AuditLog {
-  id          String     @id @default(uuid())
+  id          String     @id @default(auto()) @map("_id") @db.ObjectId
   action      String
   oldValue    String?
   newValue    String?
   createdAt   DateTime   @default(now())
   hr          HR?        @relation(fields: [hrId], references: [id])
-  hrId        String?
+  hrId        String?    @db.ObjectId
   applicant   Applicant? @relation(fields: [applicantId], references: [id])
-  applicantId String?
+  applicantId String?    @db.ObjectId
+  candidate   Candidate? @relation(fields: [candidateId], references: [id])
+  candidateId String?    @db.ObjectId
 }
 
 enum Role {

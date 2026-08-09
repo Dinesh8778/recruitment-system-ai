@@ -2,8 +2,8 @@ import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
-const ProtectedRoute = ({ children }) => {
-  const { hr, isLoading } = useAuth();
+const ProtectedRoute = ({ children, allowedRoles }) => {
+  const { user, role, isLoading } = useAuth();
 
   if (isLoading) {
     return (
@@ -16,7 +16,17 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
-  if (!hr) {
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(role)) {
+    // If user doesn't have the required role, redirect to their proper default page
+    if (role === 'HR') {
+      return <Navigate to="/dashboard" replace />;
+    } else if (role === 'CANDIDATE') {
+      return <Navigate to="/candidate/dashboard" replace />;
+    }
     return <Navigate to="/login" replace />;
   }
 

@@ -1,4 +1,5 @@
-const { v4: uuidv4 } = require('uuid');
+const crypto = require('crypto');
+const generateObjectId = () => crypto.randomBytes(12).toString('hex');
 const prisma = require('../config/db');
 const { extractText, cleanText } = require('../services/resumeParser.service');
 const { saveResume } = require('../services/storage.service');
@@ -92,8 +93,24 @@ class ApplicantsController {
       // Step 6: Sanitize the parsed output
       const cleanedText = cleanText(rawText);
 
-      // Pre-generate UUID for matching local storage path and database ID
-      const applicantId = uuidv4();
+      // Check if candidate is authenticated via optional authorization header
+      let candidateId = null;
+      const authHeader = req.headers.authorization;
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        const token = authHeader.split(' ')[1];
+        try {
+          const { verifyToken } = require('../utils/jwt');
+          const decoded = verifyToken(token);
+          if (decoded && decoded.role === 'CANDIDATE') {
+            candidateId = decoded.id;
+          }
+        } catch (err) {
+          // Token invalid, expired, or non-candidate context
+        }
+      }
+
+      // Pre-generate ObjectId for matching local storage path and database ID
+      const applicantId = generateObjectId();
 
       // Step 7: Write file to disk storage
       const relativeFilePath = await saveResume(req.file.buffer, req.file.originalname, applicantId);
@@ -107,6 +124,7 @@ class ApplicantsController {
           resumeFile: relativeFilePath,
           resumeText: cleanedText,
           jobId,
+          candidateId: candidateId || undefined,
           status: 'APPLIED',
         },
       });
@@ -116,9 +134,23 @@ class ApplicantsController {
         data: {
           action: 'APPLICANT_APPLIED',
           applicantId: applicant.id,
+          candidateId: candidateId || undefined,
           newValue: `Applicant ${name} applied for job ${jobId}.`,
         },
       });
+
+      // If candidate is logged in, sync their profile default resume fields
+      if (candidateId) {
+        await prisma.candidate.update({
+          where: { id: candidateId },
+          data: {
+            resumeFile: relativeFilePath,
+            resumeText: cleanedText,
+          },
+        }).catch((err) => {
+          logger.error(`Error syncing resume to candidate profile: ${err.message}`);
+        });
+      }
 
       // Step 9: Immediate response (fire and forget the Bull job)
       queueService.addResumeAnalysisJob(applicant.id).catch((err) => {
@@ -443,6 +475,76 @@ class ApplicantsController {
           questionsGenerated: applicant.questionsGenerated,
         },
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /api/applicants/compare?ids=id1,id2,id3
+   * Protected endpoint. Returns side-by-side data for 2–3 candidates.
+   */
+  async compareApplicants(req, res, next) {
+    try {
+      const idsParam = req.query.ids || '';
+      const ids = idsParam.split(',').map((id) => id.trim()).filter(Boolean);
+
+      if (ids.length < 2 || ids.length > 3) {
+        return res.status(400).json({
+          success: false,
+          error: 'Provide 2 or 3 applicant IDs to compare.',
+          code: 'BAD_REQUEST',
+        });
+      }
+
+      const applicants = await prisma.applicant.findMany({
+        where: { id: { in: ids } },
+        include: {
+          analysis: true,
+          job: { select: { title: true } },
+        },
+      });
+
+      if (applicants.length !== ids.length) {
+        return res.status(404).json({
+          success: false,
+          error: 'One or more applicant IDs not found.',
+          code: 'NOT_FOUND',
+        });
+      }
+
+      // Maintain the order requested
+      const ordered = ids.map((id) => applicants.find((a) => a.id === id));
+
+      const data = ordered.map((a) => {
+        let confidence = null;
+        let experienceYears = a.analysis?.experienceYears ?? null;
+
+        if (a.analysis?.rawResponse) {
+          try {
+            const raw = JSON.parse(a.analysis.rawResponse);
+            confidence = raw.confidence ?? null;
+            if (experienceYears === null) experienceYears = raw.experienceYears ?? null;
+          } catch (_) {}
+        }
+
+        return {
+          id: a.id,
+          name: a.name,
+          email: a.email,
+          jobTitle: a.job?.title || '',
+          aiScore: a.aiScore,
+          confidence,
+          matchedSkills: a.matchedSkills || [],
+          missingSkills: a.missingSkills || [],
+          recommendation: a.aiRecommendation || null,
+          summary: a.aiSummary || null,
+          experienceYears,
+          status: a.status,
+        };
+      });
+
+      return res.status(200).json({ success: true, data });
     } catch (error) {
       next(error);
     }

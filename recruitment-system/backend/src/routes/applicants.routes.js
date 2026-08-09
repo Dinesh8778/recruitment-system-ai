@@ -13,8 +13,9 @@ router.post('/apply/:jobId', applyLimiter, uploadResume, applicantsController.ap
 router.get('/track/:applicantId', applicantsController.trackApplicant);
 
 // Protected routes to manage candidates (requires HR authorization checks)
-router.get('/applicants/:jobId', authMiddleware, applicantsController.getApplicants);
+router.get('/applicants/compare', authMiddleware, applicantsController.compareApplicants);
 router.get('/applicants/detail/:id', authMiddleware, applicantsController.getApplicantDetail);
+router.get('/applicants/:jobId', authMiddleware, applicantsController.getApplicants);
 router.patch('/applicants/:id/status', authMiddleware, validateStatus, applicantsController.updateStatus);
 router.post('/applicants/:id/notes', authMiddleware, applicantsController.addNote);
 

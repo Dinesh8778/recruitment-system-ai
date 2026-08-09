@@ -55,6 +55,9 @@ const startProcessor = () => {
           recommendation: analysisResult.recommendation,
           summary: analysisResult.summary,
           rawResponse: JSON.stringify(analysisResult),
+          experienceYears: typeof analysisResult.experienceYears === 'number'
+            ? analysisResult.experienceYears
+            : null,
         },
       });
 

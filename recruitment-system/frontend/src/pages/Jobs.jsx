@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getJobs } from '../api/jobs.api';
+import { getJobs, updateJobStatus } from '../api/jobs.api';
 import StatusBadge from '../components/StatusBadge';
 import toast from 'react-hot-toast';
 
@@ -25,6 +25,19 @@ const Jobs = () => {
     };
     fetchJobs();
   }, [statusFilter]);
+
+  const handleToggleStatus = async (jobId, currentStatus) => {
+    const nextStatus = currentStatus === 'ACTIVE' ? 'CLOSED' : 'ACTIVE';
+    try {
+      const res = await updateJobStatus(jobId, nextStatus);
+      if (res.success) {
+        setJobs(jobs.map((j) => (j.id === jobId ? { ...j, status: nextStatus } : j)));
+        toast.success(`Job status updated to ${nextStatus}.`);
+      }
+    } catch (err) {
+      toast.error(err.message || 'Failed to update job status.');
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -138,12 +151,27 @@ const Jobs = () => {
                     <span className="text-base font-black text-white">{appCount}</span>
                   </div>
 
-                  <Link
-                    to={`/jobs/${job.id}`}
-                    className="inline-flex px-4 py-2 font-bold rounded-lg text-emerald-400 border border-emerald-500/20 bg-emerald-500/5 hover:bg-emerald-500 hover:text-slate-950 transition-all duration-300 shadow-md text-xs cursor-pointer"
-                  >
-                    View Applicants
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleToggleStatus(job.id, job.status);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        job.status === 'ACTIVE'
+                          ? 'border-rose-500/20 bg-rose-500/5 hover:bg-rose-500 hover:text-white text-rose-400'
+                          : 'border-emerald-500/20 bg-emerald-500/5 hover:bg-emerald-500 hover:text-slate-950 text-emerald-450'
+                      }`}
+                    >
+                      {job.status === 'ACTIVE' ? 'Close' : 'Reopen'}
+                    </button>
+                    <Link
+                      to={`/jobs/${job.id}`}
+                      className="inline-flex px-4 py-1.5 font-bold rounded-lg text-emerald-450 border border-emerald-500/20 bg-emerald-500/5 hover:bg-emerald-500 hover:text-slate-950 transition-all duration-300 shadow-md text-xs cursor-pointer"
+                    >
+                      View Applicants
+                    </Link>
+                  </div>
                 </div>
               </div>
             );

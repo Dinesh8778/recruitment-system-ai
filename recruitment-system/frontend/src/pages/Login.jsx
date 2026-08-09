@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 
@@ -45,7 +45,7 @@ const Login = () => {
         <form onSubmit={handleLogin} className="mt-8 space-y-6">
           <div className="rounded-md space-y-4">
             <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Email Address</label>
+              <label className="block text-[10px] font-bold text-slate-450 uppercase tracking-widest mb-1.5">Email Address</label>
               <input
                 id="email"
                 type="email"
@@ -53,11 +53,11 @@ const Login = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="recruiter@company.com"
-                className="w-full bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-650 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all"
+                className="w-full bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-655 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all font-medium"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-405 uppercase tracking-widest mb-1.5">Password</label>
+              <label className="block text-[10px] font-bold text-slate-450 uppercase tracking-widest mb-1.5">Password</label>
               <input
                 id="password"
                 type="password"
@@ -65,7 +65,7 @@ const Login = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-650 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all"
+                className="w-full bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-655 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all font-medium"
               />
             </div>
           </div>
@@ -74,7 +74,7 @@ const Login = () => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="group relative w-full flex justify-center py-2.5 px-4 border border-transparent text-sm font-black rounded-lg text-slate-950 bg-emerald-500 hover:bg-emerald-650 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 transition-all duration-300 shadow-lg shadow-emerald-500/10"
+              className="group relative w-full flex justify-center py-2.5 px-4 border border-transparent text-sm font-black rounded-lg text-slate-950 bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 transition-all duration-300 shadow-lg shadow-emerald-500/10"
             >
               {isSubmitting ? (
                 <div className="flex items-center gap-2">
@@ -87,6 +87,20 @@ const Login = () => {
             </button>
           </div>
         </form>
+
+        <div className="text-center font-medium mt-4 flex flex-col gap-2">
+          <div>
+            <span className="text-xs text-slate-400">Need a recruiter account? </span>
+            <Link to="/hr/register" className="text-xs text-emerald-450 hover:underline hover:text-emerald-400 font-bold">
+              Register Here
+            </Link>
+          </div>
+          <div>
+            <Link to="/candidate/login" className="text-xs text-slate-450 hover:text-slate-350 font-semibold">
+              Switch to Candidate Portal
+            </Link>
+          </div>
+        </div>
       </div>
     </div>
   );

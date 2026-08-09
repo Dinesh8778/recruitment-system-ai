@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { getJobDetail } from '../api/jobs.api';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { getJobDetail, updateJobStatus } from '../api/jobs.api';
 import { getApplicantsList, updateApplicantStatus } from '../api/applicants.api';
+import { exportJobCSV } from '../api/analytics.api';
 import StatusBadge from '../components/StatusBadge';
 import ApplicantFilters from '../components/ApplicantFilters';
 import CandidateTable from '../components/CandidateTable';
@@ -9,6 +10,7 @@ import toast from 'react-hot-toast';
 
 const JobDetail = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [job, setJob] = useState(null);
   const [applicants, setApplicants] = useState([]);
   const [isLoadingJob, setIsLoadingJob] = useState(true);
@@ -22,6 +24,18 @@ const JobDetail = () => {
   // Pagination
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+
+  // Compare & Export State
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [isExporting, setIsExporting] = useState(false);
+
+  const toggleSelect = (applicantId) => {
+    setSelectedIds((prev) =>
+      prev.includes(applicantId)
+        ? prev.filter((x) => x !== applicantId)
+        : prev.length < 3 ? [...prev, applicantId] : prev
+    );
+  };
 
   useEffect(() => {
     const fetchJob = async () => {
@@ -63,15 +77,11 @@ const JobDetail = () => {
     fetchApplicants();
   }, [id, status, minScore, search, page]);
 
-  // Optimistic Status Update Handler
   const handleStatusChange = async (applicantId, newStatus) => {
     const previousApplicants = [...applicants];
-
-    // Optimistically update local state
     setApplicants(
       applicants.map((a) => (a.id === applicantId ? { ...a, status: newStatus } : a))
     );
-
     try {
       const res = await updateApplicantStatus(applicantId, newStatus);
       if (res.success) {
@@ -80,9 +90,40 @@ const JobDetail = () => {
         throw new Error('Update failed');
       }
     } catch (err) {
-      // Revert state on failure
       setApplicants(previousApplicants);
       toast.error(err.message || 'Failed to update applicant status.');
+    }
+  };
+
+  const handleExportCSV = async () => {
+    if (!job) return;
+    setIsExporting(true);
+    try {
+      await exportJobCSV(id, job.title);
+      toast.success('CSV exported successfully!');
+    } catch {
+      toast.error('Export failed. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleCompareSelected = () => {
+    if (selectedIds.length < 2) return toast.error('Select at least 2 candidates to compare.');
+    navigate(`/compare?ids=${selectedIds.join(',')}`);
+  };
+
+  const handleToggleJobStatus = async () => {
+    if (!job) return;
+    const nextStatus = job.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE';
+    try {
+      const res = await updateJobStatus(job.id, nextStatus);
+      if (res.success) {
+        setJob({ ...job, status: nextStatus });
+        toast.success(`Job recruitment pipeline ${nextStatus === 'CLOSED' ? 'closed' : 'reopened'} successfully.`);
+      }
+    } catch (err) {
+      toast.error(err.message || 'Failed to update job status.');
     }
   };
 
@@ -132,6 +173,16 @@ const JobDetail = () => {
               <span>Min Experience: {job.minExperience} Years</span>
             </p>
           </div>
+          <button
+            onClick={handleToggleJobStatus}
+            className={`px-4 py-2 text-xs font-bold rounded-lg border transition-all duration-300 shadow-md cursor-pointer ${
+              job.status === 'ACTIVE'
+                ? 'bg-rose-500/10 text-rose-400 border-rose-500/20 hover:bg-rose-500 hover:text-white'
+                : 'bg-emerald-500/10 text-emerald-450 border-emerald-500/20 hover:bg-emerald-500 hover:text-slate-950'
+            }`}
+          >
+            {job.status === 'ACTIVE' ? 'Close Position' : 'Reopen Position'}
+          </button>
         </div>
 
         {/* Skill tags */}
@@ -165,9 +216,27 @@ const JobDetail = () => {
 
       {/* Candidates Listing */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-white">Applicants Listing</h2>
-          <span className="text-xs text-slate-400 font-bold">{total} Candidate(s) Found</span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-400 font-bold">{total} Candidate(s)</span>
+            {selectedIds.length >= 2 && (
+              <button
+                onClick={handleCompareSelected}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 rounded-lg text-xs font-bold hover:bg-indigo-500/20 transition-all"
+              >
+                Compare {selectedIds.length} Selected
+              </button>
+            )}
+            <button
+              id="export-csv-jobdetail"
+              onClick={handleExportCSV}
+              disabled={isExporting}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-lg text-xs font-bold hover:bg-emerald-500/20 disabled:opacity-50 transition-all"
+            >
+              {isExporting ? 'Exporting...' : '↓ Export CSV'}
+            </button>
+          </div>
         </div>
 
         {isLoadingApplicants ? (
@@ -177,7 +246,30 @@ const JobDetail = () => {
           </div>
         ) : (
           <>
-            <CandidateTable applicants={applicants} onStatusChange={handleStatusChange} />
+            {applicants.length > 0 && (
+              <p className="text-xs text-slate-500 font-medium">
+                Tick checkboxes to select up to 3 candidates for side-by-side comparison.
+              </p>
+            )}
+            <div className="space-y-2">
+              {applicants.map((a) => (
+                <div key={a.id} className="flex items-start gap-3">
+                  <div className="pt-4">
+                    <input
+                      type="checkbox"
+                      id={`sel-${a.id}`}
+                      checked={selectedIds.includes(a.id)}
+                      onChange={() => toggleSelect(a.id)}
+                      disabled={!selectedIds.includes(a.id) && selectedIds.length >= 3}
+                      className="w-4 h-4 accent-indigo-500 cursor-pointer"
+                    />
+                  </div>
+                  <div className="flex-1">
+                    <CandidateTable applicants={[a]} onStatusChange={handleStatusChange} />
+                  </div>
+                </div>
+              ))}
+            </div>
 
             {/* Pagination Controls */}
             {total > 20 && (

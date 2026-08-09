@@ -5,12 +5,19 @@ import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Navbar from './components/Navbar';
 import Login from './pages/Login';
+import HRRegister from './pages/HRRegister';
+import CandidateLogin from './pages/CandidateLogin';
+import CandidateRegister from './pages/CandidateRegister';
+import CandidateDashboard from './pages/CandidateDashboard';
+import CandidateJobs from './pages/CandidateJobs';
 import Dashboard from './pages/Dashboard';
 import Jobs from './pages/Jobs';
 import CreateJob from './pages/CreateJob';
 import JobDetail from './pages/JobDetail';
 import ApplicantProfile from './pages/ApplicantProfile';
 import TrackApplication from './pages/TrackApplication';
+import Analytics from './pages/Analytics';
+import CompareApplicants from './pages/CompareApplicants';
 
 function App() {
   return (
@@ -22,23 +29,40 @@ function App() {
             <Routes>
               {/* Public Authentications Route */}
               <Route path="/login" element={<Login />} />
+              <Route path="/hr/register" element={<HRRegister />} />
+              <Route path="/candidate/login" element={<CandidateLogin />} />
+              <Route path="/candidate/register" element={<CandidateRegister />} />
 
               {/* Public Application Tracking Portal */}
               <Route path="/track/:applicantId" element={<TrackApplication />} />
 
-              {/* Protected HR Recruiter Workspace Routes */}
+              {/* Protected Candidate Workspace Routes */}
               <Route
-                path="/"
+                path="/candidate/dashboard"
                 element={
-                  <ProtectedRoute>
-                    <Navigate to="/dashboard" replace />
+                  <ProtectedRoute allowedRoles={['CANDIDATE']}>
+                    <CandidateDashboard />
                   </ProtectedRoute>
                 }
               />
               <Route
+                path="/candidate/jobs"
+                element={
+                  <ProtectedRoute allowedRoles={['CANDIDATE']}>
+                    <CandidateJobs />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* Protected HR Recruiter Workspace Routes */}
+              <Route
+                path="/"
+                element={<Navigate to="/candidate/login" replace />}
+              />
+              <Route
                 path="/dashboard"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['HR']}>
                     <Dashboard />
                   </ProtectedRoute>
                 }
@@ -46,7 +70,7 @@ function App() {
               <Route
                 path="/jobs"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['HR']}>
                     <Jobs />
                   </ProtectedRoute>
                 }
@@ -54,7 +78,7 @@ function App() {
               <Route
                 path="/jobs/create"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['HR']}>
                     <CreateJob />
                   </ProtectedRoute>
                 }
@@ -62,7 +86,7 @@ function App() {
               <Route
                 path="/jobs/:id"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['HR']}>
                     <JobDetail />
                   </ProtectedRoute>
                 }
@@ -70,8 +94,24 @@ function App() {
               <Route
                 path="/applicants/:id"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedRoles={['HR']}>
                     <ApplicantProfile />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/analytics"
+                element={
+                  <ProtectedRoute allowedRoles={['HR']}>
+                    <Analytics />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/compare"
+                element={
+                  <ProtectedRoute allowedRoles={['HR']}>
+                    <CompareApplicants />
                   </ProtectedRoute>
                 }
               />
